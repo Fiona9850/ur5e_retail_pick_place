@@ -11,6 +11,7 @@ import tempfile
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -74,9 +75,35 @@ def launch_setup(context, *args, **kwargs):
         package='ur5e_retail_motion', executable='planning_scene', output='screen',
         parameters=[{'scene_file': scene_file or '', 'use_sim_time': True}])
 
+    # 6) Camera: gz -> ROS bridge, its pose as TF (from the YAML), perception node
+    nodes = []
+    cam = scene.camera
+    if cam is not None:
+        nodes.append(Node(
+            package='ros_gz_bridge', executable='parameter_bridge', name='camera_bridge',
+            output='screen', parameters=[{'use_sim_time': True}],
+            arguments=[f'/{cam.topic}/image@sensor_msgs/msg/Image[gz.msgs.Image',
+                       f'/{cam.topic}/depth_image@sensor_msgs/msg/Image[gz.msgs.Image',
+                       f'/{cam.topic}/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo']))
+        x, y, z = (str(v) for v in cam.xyz)
+        r, p, yw = (str(v) for v in cam.rpy)
+        nodes.append(Node(
+            package='tf2_ros', executable='static_transform_publisher', name='camera_link_tf',
+            arguments=['--x', x, '--y', y, '--z', z, '--roll', r, '--pitch', p, '--yaw', yw,
+                       '--frame-id', 'world', '--child-frame-id', 'camera_link']))
+        # optical frame convention: z forward, x right, y down
+        nodes.append(Node(
+            package='tf2_ros', executable='static_transform_publisher', name='camera_optical_tf',
+            arguments=['--roll', '-1.5707963', '--yaw', '-1.5707963',
+                       '--frame-id', 'camera_link', '--child-frame-id', 'camera_optical_frame']))
+        nodes.append(Node(
+            package='ur5e_retail_perception', executable='perception_node', output='screen',
+            condition=IfCondition(LaunchConfiguration('perception')),
+            parameters=[{'use_sim_time': True, 'scene_file': scene_file or ''}]))
+
     return [robot_state_publisher, gazebo, spawn_robot, clock_bridge,
             spawner('joint_state_broadcaster'), spawner('scaled_joint_trajectory_controller'),
-            moveit, planning_scene]
+            moveit, planning_scene] + nodes
 
 
 def generate_launch_description():
@@ -85,5 +112,6 @@ def generate_launch_description():
                               description='Layout YAML (default: ur5e_retail_gazebo/config/retail_scene.yaml)'),
         DeclareLaunchArgument('gazebo_gui', default_value='true', description='Show the Gazebo window'),
         DeclareLaunchArgument('launch_rviz', default_value='true', description='Show RViz (MoveIt)'),
+        DeclareLaunchArgument('perception', default_value='true', description='Start the perception node'),
         OpaqueFunction(function=launch_setup),
     ])

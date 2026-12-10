@@ -103,10 +103,40 @@ WORLD_HEADER = """<?xml version="1.0"?>
 """
 
 
+def _camera_model(cam) -> str:
+    """Static RGB-D camera. Images are stamped with frame 'camera_optical_frame'."""
+    return f"""  <model name="shelf_camera">
+    <static>true</static>
+    <pose>{_f(cam.xyz)} {_f(cam.rpy)}</pose>
+    <link name="link">
+      <visual name="body"><geometry><box><size>0.04 0.12 0.04</size></box></geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material></visual>
+      <visual name="lens"><pose>0.021 0 0 0 1.5708 0</pose>
+        <geometry><cylinder><radius>0.012</radius><length>0.004</length></cylinder></geometry>
+        <material><ambient>0.2 0.3 0.6 1</ambient><diffuse>0.2 0.3 0.6 1</diffuse></material></visual>
+      <sensor name="rgbd" type="rgbd_camera">
+        <topic>{cam.topic}</topic>
+        <gz_frame_id>camera_optical_frame</gz_frame_id>
+        <always_on>true</always_on>
+        <update_rate>{cam.update_rate}</update_rate>
+        <camera>
+          <horizontal_fov>{cam.hfov}</horizontal_fov>
+          <image><width>{cam.width}</width><height>{cam.height}</height><format>R8G8B8</format></image>
+          <clip><near>0.1</near><far>4.0</far></clip>
+          <depth_camera><clip><near>0.1</near><far>4.0</far></clip></depth_camera>
+        </camera>
+      </sensor>
+    </link>
+  </model>
+"""
+
+
 def generate_world_sdf(scene: Scene) -> str:
     out = [WORLD_HEADER]
     for name, boxes in scene.static_models.items():
         out.append(_static_model(name, boxes))
+    if scene.camera is not None:
+        out.append(_camera_model(scene.camera))
     for it in scene.items:
         out.append(_item_model(it))
     out.append('</world>\n</sdf>\n')

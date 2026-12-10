@@ -54,12 +54,27 @@ class Item:
 
 
 @dataclass
+class Camera:
+    xyz: Vec3
+    rpy: Vec3
+    width: int
+    height: int
+    hfov: float
+    update_rate: float
+    topic: str
+
+
+@dataclass
 class Scene:
     robot_base_z: float
+    camera: Optional[Camera] = None
     static_models: Dict[str, List[Box]] = field(default_factory=dict)
     items: List[Item] = field(default_factory=list)
     drop_xyz: Vec3 = (0.0, 0.0, 0.0)     # centre of the tote floor (top surface)
     shelf_front_x: float = 0.0
+    shelf_depth: float = 0.0
+    shelf_width: float = 0.0
+    shelf_thickness: float = 0.0
     board_tops: List[float] = field(default_factory=list)
 
     def item(self, name: str) -> Item:
@@ -98,6 +113,7 @@ def load_scene(path: Optional[str] = None) -> Scene:
     parts.append(Box('back', (t, w, h), (fx + d + t / 2.0, 0.0, h / 2.0), _rgba(sh['back_color'])))
     scene.static_models['shelf'] = parts
     scene.shelf_front_x = fx
+    scene.shelf_depth, scene.shelf_width, scene.shelf_thickness = d, w, t
     scene.board_tops = list(sh['board_tops'])
 
     # --- items ------------------------------------------------------------------
@@ -133,4 +149,18 @@ def load_scene(path: Optional[str] = None) -> Scene:
         Box('tote_wall_ny', (ix, wt, wh), (tx, ty - iy / 2.0 - wt / 2.0, wall_z), tote_rgba),
     ]
     scene.drop_xyz = (tx, ty, th + wt)
+
+    # --- camera + its mount (pole and bracket are obstacles for the robot too) ---
+    cam = cfg.get('camera')
+    if cam:
+        scene.camera = Camera(tuple(cam['xyz']), tuple(cam['rpy']), int(cam['width']),
+                              int(cam['height']), float(cam['hfov']),
+                              float(cam['update_rate']), cam['topic'])
+        mx, my = cam['mount_xy']
+        cx, cy, cz = cam['xyz']
+        grey = (0.2, 0.2, 0.22, 1.0)
+        scene.static_models['camera_mount'] = [
+            Box('pole', (0.04, 0.04, cz + 0.05), (mx, my, (cz + 0.05) / 2.0), grey),
+            Box('bracket', (abs(cx - mx) + 0.04, 0.03, 0.03), ((mx + cx) / 2.0, my, cz + 0.05), grey),
+        ]
     return scene

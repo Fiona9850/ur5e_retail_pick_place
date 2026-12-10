@@ -30,7 +30,8 @@ NAMED_POSES: Dict[str, Sequence[float]] = {
     # upright, clear of the shelf and of the camera's view
     'ready': [0.0, -1.57, 1.2, -1.2, -1.57, 0.0],
     # arm turned towards the tote
-    'over_tote': [-1.57, -1.3, 1.5, -1.77, -1.57, 0.0],
+    # arm parked low over the tote, out of the shelf camera's view (found with IK, tested)
+    'observe': [-1.711, -0.913, 1.865, -2.522, -1.571, -3.282],
 }
 
 

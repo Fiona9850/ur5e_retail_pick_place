@@ -63,6 +63,18 @@ items:
     mass: 0.15
     color: [0.95, 0.80, 0.05]
 
+# Fixed RGB-D camera behind/above the robot, looking down at the shelf.
+# rpy: pitch > 0 tilts the camera down. Its pose is also published as TF (world -> camera_link).
+camera:
+  xyz: [-0.15, 0.0, 1.35]
+  rpy: [0.0, 0.85, 0.0]
+  width: 640
+  height: 480
+  hfov: 1.047                  # 60 deg
+  update_rate: 5               # Hz (kept low for slow PCs)
+  topic: shelf_camera          # gz topics: shelf_camera/image, /depth_image, /camera_info
+  mount_xy: [-0.30, 0.0]       # floor pole of the camera mount
+
 # Packing table with a tote, to the robot's right: picked items are placed here.
 drop_station:
   table_size: [0.40, 0.40, 0.30]   # x, y, height

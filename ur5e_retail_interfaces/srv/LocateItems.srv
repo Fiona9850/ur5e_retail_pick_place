@@ -1,0 +1,6 @@
+# Ask perception where items are. Empty "names" = return every item it can see.
+string[] names
+---
+bool success           # true if ALL requested names were found
+string message
+DetectedItem[] items
