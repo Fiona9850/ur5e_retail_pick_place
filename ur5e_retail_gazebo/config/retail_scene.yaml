@@ -1,0 +1,74 @@
+# Retail cell layout: the SINGLE source of truth (world frame, metres).
+#
+# Used by:
+#   * ur5e_retail_gazebo  -> generates the Gazebo world (SDF) at launch time
+#   * ur5e_retail_motion  -> publishes the same objects as MoveIt collision objects
+#   * ur5e_retail_bringup -> reads robot.base_z to mount the UR5e on its pedestal
+#
+# Axes: +x = from the robot towards the shelf, +y = robot's left, +z = up.
+
+robot:
+  base_z: 0.40                 # UR5e base_link height (top of the pedestal)
+
+pedestal:
+  size: [0.30, 0.30, 0.399]    # 1 mm below the robot base to avoid touching contacts
+  xy: [0.0, 0.0]
+  color: [0.25, 0.25, 0.28]
+
+shelf:
+  front_x: 0.45                # x of the open front of the shelf
+  depth: 0.35
+  width: 1.00
+  height: 1.02
+  thickness: 0.02              # boards and panels
+  board_tops: [0.30, 0.65, 1.00]   # z of the top surface of each board (0 = lowest)
+  color: [0.62, 0.45, 0.28]        # wood
+  back_color: [0.92, 0.92, 0.90]   # white back panel (good contrast for the camera)
+
+# Items on the shelf. "board" = which board they stand on, "y" = left/right position,
+# "inset" = distance of the item centre behind the shelf front.
+items:
+  - name: red_can
+    shape: cylinder
+    radius: 0.033
+    length: 0.12
+    board: 0
+    y: 0.22
+    inset: 0.10
+    mass: 0.15
+    color: [0.85, 0.08, 0.08]
+  - name: blue_box
+    shape: box
+    size: [0.06, 0.06, 0.12]
+    board: 0
+    y: -0.22
+    inset: 0.10
+    mass: 0.15
+    color: [0.10, 0.25, 0.85]
+  - name: green_bottle
+    shape: cylinder
+    radius: 0.03
+    length: 0.16
+    board: 1
+    y: 0.20
+    inset: 0.10
+    mass: 0.15
+    color: [0.10, 0.65, 0.15]
+  - name: yellow_box
+    shape: box
+    size: [0.06, 0.08, 0.10]
+    board: 1
+    y: -0.20
+    inset: 0.10
+    mass: 0.15
+    color: [0.95, 0.80, 0.05]
+
+# Packing table with a tote, to the robot's right: picked items are placed here.
+drop_station:
+  table_size: [0.40, 0.40, 0.30]   # x, y, height
+  table_xy: [0.05, -0.60]
+  table_color: [0.45, 0.45, 0.48]
+  tote_inner: [0.30, 0.30]         # inner x, y
+  tote_wall_height: 0.08
+  tote_wall_thickness: 0.01
+  tote_color: [0.15, 0.45, 0.70]

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Semantic description (SRDF) for the retail UR5e.
+  Re-uses the official UR SRDF macro (planning group "ur_manipulator": base_link -> tool0)
+  and adds task-specific named poses. Robot name "ur" matches the URDF.
+-->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="$(arg name)">
+  <xacro:arg name="name" default="ur"/>
+  <xacro:include filename="$(find ur_moveit_config)/srdf/ur_macro.srdf.xacro"/>
+  <xacro:ur_srdf/>
+
+  <!-- Upright, clear of the shelf and the camera's view -->
+  <group_state name="ready" group="ur_manipulator">
+    <joint name="shoulder_pan_joint" value="0.0"/>
+    <joint name="shoulder_lift_joint" value="-1.57"/>
+    <joint name="elbow_joint" value="1.2"/>
+    <joint name="wrist_1_joint" value="-1.2"/>
+    <joint name="wrist_2_joint" value="-1.57"/>
+    <joint name="wrist_3_joint" value="0.0"/>
+  </group_state>
+</robot>
