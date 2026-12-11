@@ -59,6 +59,15 @@ ros2 run ur5e_retail_gazebo reset_items
 
 Lighter mode for slow PCs: `ros2 launch ur5e_retail_bringup sim.launch.py launch_rviz:=false`
 
+**Demo** (the scenes of the demo video, with a pause before each one): with the simulation
+running, `bash scripts/demo.sh`. It resets the items, opens the camera view, shows the
+perception result, sends an order (`--items "red_can yellow_box"`), then an order for an
+unknown item to show failure handling.
+
+> **Do not press the reset button in the Gazebo window.** A world reset stops the robot
+> controller inside Gazebo (`gz_ros2_control`), and every motion then fails. To put the items
+> back, use `ros2 run ur5e_retail_gazebo reset_items`; after a reset, restart the launch.
+
 ## Layout (world frame)
 
 - UR5e `base_link` at (0, 0, 0.40) on a pedestal
