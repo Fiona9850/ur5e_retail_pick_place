@@ -1,0 +1,11 @@
+# Switch the suction gripper on or off.
+# enable=true : pick up the item touching the cup. "item" can name the expected item, or be empty
+#               (then the closest item within reach of the cup is taken). Fails if nothing is close.
+# enable=false: release whatever is held.
+# (not called "on": YAML reads the word `on` as a boolean, which breaks `ros2 service call`)
+bool enable
+string item
+---
+bool success
+string message
+string held_item       # item held after the call ("" if none)

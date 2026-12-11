@@ -26,6 +26,7 @@ class CameraInput:
         self.frame_id = camera_frame
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, node)
+        self._camera_pose = None
         node.create_subscription(Image, image_topic, self._on_rgb, qos_profile_sensor_data)
         node.create_subscription(Image, depth_topic, self._on_depth, qos_profile_sensor_data)
         node.create_subscription(CameraInfo, info_topic, self._on_info, qos_profile_sensor_data)
@@ -53,9 +54,14 @@ class CameraInput:
                 and self.depth_stamp.nanoseconds > t.nanoseconds)
 
     def camera_pose(self) -> Tuple[np.ndarray, np.ndarray]:
-        tf = self.tf_buffer.lookup_transform(self.world_frame, self.frame_id, Time())
-        q, tr = tf.transform.rotation, tf.transform.translation
-        return quat_to_matrix(q.x, q.y, q.z, q.w), np.array([tr.x, tr.y, tr.z])
+        # The camera is fixed: read its pose once, then stop listening to /tf, which changes
+        # hundreds of times per second while the arm moves (a big CPU cost for a Python node).
+        if self._camera_pose is None:
+            tf = self.tf_buffer.lookup_transform(self.world_frame, self.frame_id, Time())
+            q, tr = tf.transform.rotation, tf.transform.translation
+            self._camera_pose = (quat_to_matrix(q.x, q.y, q.z, q.w), np.array([tr.x, tr.y, tr.z]))
+            self.tf_listener.unregister()
+        return self._camera_pose
 
     def snapshot(self):
         """(rgb, depth, K, R, t) of the latest frames."""

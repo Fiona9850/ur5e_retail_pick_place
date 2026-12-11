@@ -4,7 +4,8 @@
   Based on ur_simulation_gz/urdf/ur_gz.urdf.xacro (official), with:
     * the robot mounted at height base_z (top of the pedestal, which lives in the Gazebo world)
     * a start pose that keeps the arm clear of the shelf
-  The gripper and camera are added in separate xacro files (later milestones).
+    * a suction gripper on tool0 (suction_gripper.xacro), TCP frame "suction_tcp"
+  The shelf camera is fixed in the world (see ur5e_retail_gazebo).
 -->
 <robot xmlns:xacro="http://wiki.ros.org/xacro" name="$(arg name)">
   <xacro:arg name="name" default="ur"/>
@@ -16,8 +17,12 @@
   <xacro:arg name="simulation_controllers" default=""/>
   <xacro:arg name="base_z" default="0.40"/>
 
+  <!-- comma-separated item model names that the suction gripper can pick (from retail_scene.yaml) -->
+  <xacro:arg name="suction_items" default=""/>
+
   <xacro:include filename="$(find ur_description)/urdf/ur_macro.xacro"/>
   <xacro:include filename="$(find ur_simulation_gz)/urdf/ur_gz.ros2_control.xacro"/>
+  <xacro:include filename="$(find ur5e_retail_description)/urdf/suction_gripper.xacro"/>
 
   <link name="world"/>
 
@@ -37,6 +42,10 @@
     <origin xyz="0 0 $(arg base_z)" rpy="0 0 0"/>
   </xacro:ur_robot>
 
+  <!-- suction gripper on the flange, and its Gazebo attach/detach joints -->
+  <xacro:suction_gripper parent="$(arg tf_prefix)tool0" tf_prefix="$(arg tf_prefix)"/>
+  <xacro:suction_attachments items="${[s for s in '$(arg suction_items)'.split(',') if s]}"/>
+
   <!-- Gazebo <-> ros2_control bridge -->
   <gazebo>
     <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
@@ -44,9 +53,10 @@
     </plugin>
   </gazebo>
 
-  <!-- Start pose: arm folded upright, clear of the shelf -->
+  <!-- Start pose = "observe": parked over the tote, cup pointing down, out of the shelf
+       camera's view and away from the shelf (an upright pose put the cup into the shelf) -->
   <xacro:ur_ros2_control
     name="$(arg name)"
     tf_prefix="$(arg tf_prefix)"
-    initial_positions="${dict(shoulder_pan_joint=0.0,shoulder_lift_joint=-1.57,elbow_joint=1.2,wrist_1_joint=-1.2,wrist_2_joint=-1.57,wrist_3_joint=0.0)}"/>
+    initial_positions="${dict(shoulder_pan_joint=-1.711,shoulder_lift_joint=-1.095,elbow_joint=1.823,wrist_1_joint=-2.298,wrist_2_joint=-1.571,wrist_3_joint=-3.282)}"/>
 </robot>

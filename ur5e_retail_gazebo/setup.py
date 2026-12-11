@@ -22,6 +22,7 @@ setup(
     entry_points={
         'console_scripts': [
             'generate_world = ur5e_retail_gazebo.world_generator:main',
+            'reset_items = ur5e_retail_gazebo.reset_items:main',
         ],
     },
 )

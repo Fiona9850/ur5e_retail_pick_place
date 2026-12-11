@@ -41,6 +41,10 @@ def generate_launch_description():
         parameters=[
             moveit_config.to_dict(),
             {'use_sim_time': use_sim_time, 'publish_robot_description_semantic': True},
+            # check collisions every 0.5% of the state space along a path (default 1%):
+            # with an item in the cup, coarser checks let OMPL find paths through the shelf
+            # boards that MoveIt's final check then rejected
+            {'ompl.ur_manipulator.longest_valid_segment_fraction': 0.005},
         ],
     )
 

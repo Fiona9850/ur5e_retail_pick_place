@@ -9,13 +9,28 @@
   <xacro:include filename="$(find ur_moveit_config)/srdf/ur_macro.srdf.xacro"/>
   <xacro:ur_srdf/>
 
-  <!-- Upright, clear of the shelf and the camera's view -->
-  <group_state name="ready" group="ur_manipulator">
-    <joint name="shoulder_pan_joint" value="0.0"/>
-    <joint name="shoulder_lift_joint" value="-1.57"/>
-    <joint name="elbow_joint" value="1.2"/>
-    <joint name="wrist_1_joint" value="-1.2"/>
-    <joint name="wrist_2_joint" value="-1.57"/>
-    <joint name="wrist_3_joint" value="0.0"/>
+  <!-- the suction gripper is bolted to the flange: no self-collision checks with the wrist -->
+  <disable_collisions link1="suction_body" link2="wrist_3_link" reason="Adjacent"/>
+  <disable_collisions link1="suction_body" link2="wrist_2_link" reason="Never"/>
+  <disable_collisions link1="suction_body" link2="wrist_1_link" reason="Never"/>
+
+  <!-- Parked over the tote, cup down: out of the camera's view, away from the shelf -->
+  <group_state name="observe" group="ur_manipulator">
+    <joint name="shoulder_pan_joint" value="-1.711"/>
+    <joint name="shoulder_lift_joint" value="-1.095"/>
+    <joint name="elbow_joint" value="1.823"/>
+    <joint name="wrist_1_joint" value="-2.298"/>
+    <joint name="wrist_2_joint" value="-1.571"/>
+    <joint name="wrist_3_joint" value="-3.282"/>
+  </group_state>
+
+  <!-- In front of the shelf, cup pointing into it: via point between tote and shelf -->
+  <group_state name="shelf_front" group="ur_manipulator">
+    <joint name="shoulder_pan_joint" value="-0.728"/>
+    <joint name="shoulder_lift_joint" value="-1.222"/>
+    <joint name="elbow_joint" value="2.782"/>
+    <joint name="wrist_1_joint" value="-1.56"/>
+    <joint name="wrist_2_joint" value="0.843"/>
+    <joint name="wrist_3_joint" value="-1.571"/>
   </group_state>
 </robot>

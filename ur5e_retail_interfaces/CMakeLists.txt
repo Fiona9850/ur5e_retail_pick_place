@@ -12,6 +12,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/Order.msg"
   "msg/OrderStatus.msg"
   "srv/LocateItems.srv"
+  "srv/SetSuction.srv"
   DEPENDENCIES geometry_msgs std_msgs
 )
 

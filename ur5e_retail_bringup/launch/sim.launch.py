@@ -1,7 +1,8 @@
 """Bring up the retail pick-and-place cell in simulation.
 
-Starts: Gazebo (retail store world generated from retail_scene.yaml), the UR5e on its pedestal,
-ros2_control controllers, MoveIt 2 (move_group + RViz) and the MoveIt planning scene.
+Starts: Gazebo (retail store world generated from retail_scene.yaml), the UR5e with its
+suction gripper on the pedestal, ros2_control controllers, MoveIt 2 (move_group + RViz), the
+MoveIt planning scene, the shelf camera + perception, the gripper driver and the orchestrator.
 
     ros2 launch ur5e_retail_bringup sim.launch.py
     ros2 launch ur5e_retail_bringup sim.launch.py gazebo_gui:=false launch_rviz:=false   # lighter
@@ -39,6 +40,7 @@ def launch_setup(context, *args, **kwargs):
         PathJoinSubstitution([FindPackageShare('ur5e_retail_description'), 'urdf', 'ur5e_retail.urdf.xacro']),
         ' name:=ur ur_type:=ur5e safety_limits:=true',
         ' base_z:=', str(scene.robot_base_z),
+        ' suction_items:=', ','.join(it.name for it in scene.items),
         ' simulation_controllers:=', controllers_file,
     ])
     robot_description = {'robot_description': ParameterValue(robot_description_content, value_type=str)}
@@ -101,6 +103,28 @@ def launch_setup(context, *args, **kwargs):
             condition=IfCondition(LaunchConfiguration('perception')),
             parameters=[{'use_sim_time': True, 'scene_file': scene_file or ''}]))
 
+    # 7) Suction gripper: attach/detach topics ROS -> Gazebo, attach state Gazebo -> ROS
+    gripper_topics = []
+    for it in scene.items:
+        gripper_topics += [f'/suction/{it.name}/attach@std_msgs/msg/Empty]gz.msgs.Empty',
+                           f'/suction/{it.name}/detach@std_msgs/msg/Empty]gz.msgs.Empty',
+                           f'/suction/{it.name}/state@std_msgs/msg/String[gz.msgs.StringMsg']
+    nodes.append(Node(
+        package='ros_gz_bridge', executable='parameter_bridge', name='gripper_bridge',
+        output='screen', parameters=[{'use_sim_time': True}], arguments=gripper_topics))
+    # The gripper and the orchestrator only measure waiting times, so they use the wall clock:
+    # with use_sim_time they would receive /clock at every physics step (~1 kHz), a big CPU
+    # cost for Python nodes on a slow PC.
+    nodes.append(Node(
+        package='ur5e_retail_gripper', executable='gripper_node', output='screen',
+        parameters=[{'use_sim_time': False, 'scene_file': scene_file or ''}]))
+
+    # 8) Order orchestrator (behaviour tree): listens on /order
+    nodes.append(Node(
+        package='ur5e_retail_orchestrator', executable='orchestrator', output='screen',
+        condition=IfCondition(LaunchConfiguration('orchestrator')),
+        parameters=[{'use_sim_time': False, 'scene_file': scene_file or ''}]))
+
     return [robot_state_publisher, gazebo, spawn_robot, clock_bridge,
             spawner('joint_state_broadcaster'), spawner('scaled_joint_trajectory_controller'),
             moveit, planning_scene] + nodes
@@ -113,5 +137,7 @@ def generate_launch_description():
         DeclareLaunchArgument('gazebo_gui', default_value='true', description='Show the Gazebo window'),
         DeclareLaunchArgument('launch_rviz', default_value='true', description='Show RViz (MoveIt)'),
         DeclareLaunchArgument('perception', default_value='true', description='Start the perception node'),
+        DeclareLaunchArgument('orchestrator', default_value='true',
+                              description='Start the /order orchestrator'),
         OpaqueFunction(function=launch_setup),
     ])

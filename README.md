@@ -4,18 +4,21 @@ A UR5e arm picks retail items from a shelf and places them in a tote, in simulat
 
 > Status: **Milestone 1 done** (world, robot, MoveIt planning, launch files).
 > **Milestone 2 done** (RGB-D camera, ROS bridge, TF, trained perception → 6D grasp poses).
-> Orchestration and gripper are in progress.
+> **Milestone 3 done** (suction gripper in the URDF, driven from ROS 2; `py_trees` orchestrator
+> that takes orders on `/order`).
 
 ## Packages
 
 | Package | What it does |
 |---|---|
-| `ur5e_retail_gazebo` | Store layout in **one YAML file** (`config/retail_scene.yaml`); generates the Gazebo world (shelf, items, tote) from it |
-| `ur5e_retail_description` | UR5e URDF/xacro mounted on a pedestal, with `gz_ros2_control` |
+| `ur5e_retail_gazebo` | Store layout in **one YAML file** (`config/retail_scene.yaml`); generates the Gazebo world (shelf, items, tote) from it; `reset_items` tool |
+| `ur5e_retail_description` | UR5e URDF/xacro mounted on a pedestal, with `gz_ros2_control` and the **suction gripper** |
 | `ur5e_retail_moveit_config` | MoveIt 2 config: official `ur_moveit_config` + our SRDF |
-| `ur5e_retail_motion` | MoveIt client (joint / pose / straight-line motions), planning-scene publisher, motion demo |
-| `ur5e_retail_interfaces` | Our messages and services: `Order`, `OrderStatus`, `DetectedItem(Array)`, `LocateItems` |
+| `ur5e_retail_motion` | MoveIt client (joint / pose / straight-line motions), planning-scene publisher and client, **pick & place** sequence, motion demo |
+| `ur5e_retail_interfaces` | Our messages and services: `Order`, `OrderStatus`, `DetectedItem(Array)`, `LocateItems`, `SetSuction` |
 | `ur5e_retail_perception` | RGB-D perception node, automatic dataset collection, classifier training and evaluation |
+| `ur5e_retail_gripper` | Suction gripper node: `/gripper/set_suction` service → Gazebo attach/detach |
+| `ur5e_retail_orchestrator` | `py_trees` behaviour-tree node that fulfils orders from `/order`; `send_order` tool |
 | `ur5e_retail_bringup` | One launch file that starts everything |
 
 **Design idea:** the shelf, items and tote are described once in `retail_scene.yaml`.
@@ -43,11 +46,15 @@ source install/setup.bash
 ## Run
 
 ```bash
-# Gazebo + UR5e + controllers + MoveIt + RViz + collision scene
+# Gazebo + UR5e + controllers + MoveIt + RViz + collision scene + camera + perception
+# + gripper + orchestrator
 ros2 launch ur5e_retail_bringup sim.launch.py
 
-# In a second terminal: MoveIt plans to every item on the shelf, then to the tote
-ros2 run ur5e_retail_motion move_demo
+# In a second terminal: send an order and watch its progress
+ros2 run ur5e_retail_orchestrator send_order red_can yellow_box
+
+# Put all items back on the shelf (e.g. before the next order)
+ros2 run ur5e_retail_gazebo reset_items
 ```
 
 Lighter mode for slow PCs: `ros2 launch ur5e_retail_bringup sim.launch.py launch_rviz:=false`
@@ -128,3 +135,113 @@ ros2 run ur5e_retail_perception evaluate_perception --ros-args -p scenes:=10 -p 
 - **Items knocked each other over** when one was moved onto another's spot. Fix: park all
   items away from the shelf first, then place them; label with the *true* Gazebo poses and skip
   items that fell over.
+
+## Gripper (Milestone 3)
+
+**Model.** `urdf/suction_gripper.xacro` adds a suction tool on `tool0`: a housing, a stem and
+a rubber cup (`suction_body`, with visual, collision and inertia), and a frame `suction_tcp`
+at the cup face, 10 cm along the tool axis. MoveIt sees the gripper, so plans avoid
+collisions with it. The SRDF disables the gripper's collision checks with the wrist links it
+touches.
+
+**Simulation.** Gazebo's `DetachableJoint` system makes a fixed joint between the wrist and an
+item, and removes it again. The xacro macro `suction_attachments` adds one such plugin per
+item. The item list comes from `retail_scene.yaml` through the `suction_items` xacro argument,
+so a new item needs no URDF change. Each plugin listens on `/suction/<item>/attach` and
+`/suction/<item>/detach`, and reports `/suction/<item>/state`. `ros_gz_bridge` connects these
+topics to ROS 2.
+
+**ROS 2 interface:** the `gripper_node` (package `ur5e_retail_gripper`).
+
+| Name | Type | |
+|---|---|---|
+| `/gripper/set_suction` | service `SetSuction` | `{enable: true, item: red_can}` = suck, `{enable: false}` = release |
+| `/gripper/held_item` | topic `String` (latched) | name of the held item, `''` when empty |
+
+A real suction cup only holds an item it touches. So the node checks this before it attaches.
+It reads the item poses from Gazebo (gz-transport, `/world/retail_store/pose/info`) and the cup
+pose from TF (`world → suction_tcp`). It refuses when the cup is more than 2 cm from the item.
+It then waits until Gazebo confirms `attached` / `detached`.
+
+```bash
+ros2 service call /gripper/set_suction ur5e_retail_interfaces/srv/SetSuction "{enable: true, item: red_can}"
+# -> success: false, message: 'red_can is 526 mm from the cup (max 20 mm): no suction contact'
+```
+
+## Orchestration (Milestone 3)
+
+**Orders.** `Order` = `order_id` + list of item names, published on `/order`.
+The `orchestrator` node queues orders and works on one at a time. It reports progress on
+`/order_status` (`OrderStatus`: state `PERCEIVING / PICKING / PLACING / DONE / FAILED`, the
+current item, completed and failed items, and a message).
+
+```bash
+ros2 topic pub --once /order ur5e_retail_interfaces/msg/Order "{order_id: 'A1', items: [red_can, blue_box]}"
+ros2 topic echo /order_status
+```
+
+**Behaviour tree** (`py_trees`), built for each order:
+
+```mermaid
+flowchart TD
+    O["Sequence: Order"] --> G["go to observe pose"]
+    O --> I1["Selector: item 1"]
+    O --> I2["Selector: item 2 ..."]
+    O --> B["back to observe pose"]
+    I1 --> R["Retry x2"]
+    I1 --> GU["give up on item (mark failed)"]
+    R --> A["Selector: attempt"]
+    A --> PP["Sequence: pick & place"]
+    A --> RC["Sequence: recover"]
+    PP --> P1["observe"] & P2["locate (perception service)"] & P3["pick"] & P4["place"] & P5["mark done"]
+    RC --> R1["release + back to observe"] & R2["fail -> retry"]
+```
+
+- A failed item is tried again (`Retry`). Each attempt starts with a fresh camera look, because
+  the item may have moved. If it still fails, the tree marks it failed and **goes on with the
+  next item**, so one bad item does not stop the whole order.
+- An item that is not in the catalogue fails at once.
+- Long actions (`Job` behaviours) run in a thread and return `RUNNING`, so the tree keeps
+  ticking (2 Hz) and status messages keep coming.
+- The tree is printed in the log after each order and saved as a picture in
+  `/tmp/ur5e_order_trees/`.
+
+**Pick & place** (`ur5e_retail_motion/pick_place.py`), all planned by MoveIt:
+
+1. Put the item's collision object where perception saw it.
+2. Go to the `shelf_front` pose (a via point), then to the pre-grasp: cup 10 cm in front of the
+   item's front face, pointing into the shelf.
+3. Straight-line approach to 3 mm from the face → `set_suction(on)` → attach the item to
+   `suction_tcp` in MoveIt too (so plans now avoid collisions with the held item).
+4. Lift 1.5 cm, straight-line retreat 20 cm out of the shelf.
+5. Plan to a free slot over the tote (cup down), straight down, `set_suction(off)`, up.
+
+### Problems met (and fixes)
+
+- **The gripper held every item at start.** Gazebo's `DetachableJoint` attaches as soon as the
+  world loads, and there is no "start detached" option. All items hung on the wrist. Fix: at
+  startup the gripper node sends `detach` to every item until the first suction request.
+- **Item names were lost.** The `pose/info` message through `ros_gz_bridge` becomes a
+  `TFMessage` with empty frame names. Fix: the gripper node reads poses with gz-transport's
+  Python API, which keeps the names.
+- **`{on: true}` did not parse.** In YAML, `on` means `true`, so the service call failed.
+  Fix: the field is called `enable`.
+- **The first move of every order did nothing** ("Executor is already spinning"). The worker
+  waited for MoveIt with the global executor, which the orchestrator node already used. Fix:
+  the MoveIt and planning-scene clients spin their own private executor.
+- **The upright start pose put the cup into the shelf** in MoveIt's model, so every plan was
+  refused (`START_STATE_IN_COLLISION`). Fix: the robot now starts in the `observe` pose.
+- **Plans from the tote to the shelf hit the camera pole** (the arm swung backwards). Fix: the
+  `shelf_front` via pose. It is between two boards, so it is also safe with an item in the cup.
+- **Plans with an item in the cup went through the shelf.** MoveIt's final check refused them,
+  but the item was lost. Fixes: a longer retreat (20 cm), finer collision checks along OMPL
+  paths (`longest_valid_segment_fraction: 0.005`), and planning again when a plan is refused.
+- **Items on the left of the shelf never reached the tote.** IK returned strange arm shapes for
+  the tote pose (base joint turned "the long way round", flipped wrist), so no path existed.
+  Fix: IK starts its search from a reference pose (`observe` for the tote, `shelf_front` for
+  the shelf), and each joint is moved by ±2π to the value nearest that reference.
+- **Very slow PC (4 cores):** the load was ~30 and MoveIt timed out. Python nodes that listened
+  to `/clock`, `/tf` or Gazebo's pose stream (all ~1 kHz) wasted CPU. Fixes: the gripper reads
+  poses and TF only when suction is switched on; perception reads the (fixed) camera pose once;
+  the gripper and orchestrator use the wall clock. Load went down to ~12. On a slow PC, start
+  with `launch_rviz:=false` (Gazebo still shows everything).
