@@ -12,7 +12,8 @@ A UR5e arm picks retail items from a shelf and places them in a tote, in simulat
 | What | File |
 |---|---|
 | Demo video (2 min 12 s): world, perception, a 4-item order (4 of 4 in the tote, shown at 5x), behaviour tree, failure handling | [`docs/demo_video.mp4`](docs/demo_video.mp4) |
-| Report (13 pages): design, results, problems met and fixes | [`docs/report.pdf`](docs/report.pdf) |
+| Report, readable here on GitHub (same text, tables and figures as the PDF) | [`docs/REPORT.md`](docs/REPORT.md) |
+| Report as PDF (14 pages): design, results, problems met and fixes | [`docs/report.pdf`](docs/report.pdf) |
 
 The video was recorded from the running simulation (Gazebo screenshots + ROS topics).
 
