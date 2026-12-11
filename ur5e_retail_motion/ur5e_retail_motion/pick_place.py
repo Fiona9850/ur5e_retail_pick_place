@@ -106,9 +106,11 @@ class PickPlace:
         step('move to tote')
         # straight to the tote: the retreat already pulled the item well out of the shelf
         # (going through "shelf_front" with an item in the cup failed: narrow space).
-        # More planning time: the item near the shelf makes this the hardest plan.
+        # More planning time and tries: the item near the shelf makes this the hardest plan.
+        # OMPL is random; a plan whose path brushes the shelf is refused and planned again.
+        # Failing here costs the item (recovery drops it), so 6 tries instead of 3.
         self.moveit.move_to_pose(self._tool0_down((dx + ox, dy + oy, release_z + 0.06)),
-                                 near=NAMED_POSES['observe'], planning_time=20.0)
+                                 near=NAMED_POSES['observe'], planning_time=20.0, plan_tries=6)
         self.moveit.move_linear([self._tool0_down((dx + ox, dy + oy, release_z))])
         step('suction off')
         self.suction(False, '')
